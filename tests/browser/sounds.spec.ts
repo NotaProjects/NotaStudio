@@ -143,7 +143,7 @@ test('从上下谱号定位到对应声部，滚动混音列表时仍可关闭�
 test('MS Basic 仅在选择下载后保存，离线重开自动匹配钢琴，移除后恢复内置', async ({ page, context }) => {
   test.setTimeout(90000)
   const downloads: string[] = []
-  context.on('request', request => { if (request.url().endsWith('.sf3')) downloads.push(request.url()) })
+  context.on('request', request => { if (new URL(request.url()).pathname.startsWith('/sounds/')) downloads.push(request.url()) })
   const dialog = page.getByRole('dialog')
   const open = async () => {
     await button(page, '五线谱').click()
@@ -160,6 +160,8 @@ test('MS Basic 仅在选择下载后保存，离线重开自动匹配钢琴，�
   await button(page, '下载 MS Basic').click()
   const bank = dialog.getByRole('combobox', { name: /1 · .* 音源/ })
   await expect(bank.locator('option:checked')).toHaveText('MS Basic.sf3', { timeout: 45000 })
+  const downloaded = downloads.length
+  expect(downloaded).toBeGreaterThan(0)
   await context.setOffline(true)
   await page.reload()
   await open()
@@ -171,5 +173,5 @@ test('MS Basic 仅在选择下载后保存，离线重开自动匹配钢琴，�
   await button(page, '删除并恢复内置').click()
   await expect(bank).toHaveValue('')
   await expect(button(page, '下载 MS Basic')).toBeEnabled()
-  expect(downloads).toHaveLength(1)
+  expect(downloads).toHaveLength(downloaded)
 })

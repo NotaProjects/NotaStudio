@@ -46,20 +46,27 @@ onMounted(() => run('正在读取音源…', refresh))
 const installed = computed(() => resources.value.some(r => r.entry === basicBank))
 const transfer = shallowRef<AbortController>()
 onScopeDispose(() => transfer.value?.abort())
+// EdgeOne 单文件上限为 25 MiB，按顺序拼回原始的 MS Basic.sf3。
+const basicParts = [
+  ['./sounds/ms-basic-1.bin', 'sha256-qCB1tpKaw85E1bLZ7tSojVug8p4hHZSl8l0RgoqeOeY='],
+  ['./sounds/ms-basic-2.bin', 'sha256-wg0EIVi9lzB/nxGTbX9BKvClsOiBX2ynz0cRYiUbI08='],
+  ['./sounds/ms-basic-3.bin', 'sha256-069ApX1D5zqwY5sOsMHW+zza6KN/7MJ/zauyOIIsbsM='],
+] as const
 function installBasic() {
   return run('正在下载 MS Basic…', async () => {
     const controller = new AbortController()
     transfer.value = controller
     let data: Blob
     try {
-      const response = await fetch('./sounds/ms-basic.sf3', {
-        cache: 'no-store', signal: controller.signal,
-        integrity: 'sha256-XqI3XovX2Ocd7xA2l4wWIehbZpNBabaidEsnubPC2Zw=',
-      })
-      if (!response.ok) throw Error()
-      data = await response.blob()
+      const chunks = await Promise.all(basicParts.map(async ([url, integrity]) => {
+        const response = await fetch(url, { cache: 'no-store', signal: controller.signal, integrity })
+        if (!response.ok) throw Error()
+        return response.blob()
+      }))
+      data = new Blob(chunks)
     } catch {
       if (controller.signal.aborted) return
+      controller.abort()
       throw Error('MS Basic 下载失败，请检查网络后重试。仍可使用内置音色。')
     } finally {
       transfer.value = undefined

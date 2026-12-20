@@ -35,7 +35,7 @@ Studio 按需加载 [@notakit/polyphone](licenses/polyphone/source/README.md)。
 
 ## 音色资源
 
-独立 Studio 提供可选的 `MS Basic.sf3`，文件取自 MuseScore Studio 的原始发行包，未作修改。完整署名、致谢及 MIT 许可见 [MS-Basic.txt](licenses/MS-Basic.txt)。
+独立 Studio 提供可选的 `MS Basic.sf3`，文件取自 MuseScore Studio 的原始发行包，分三段传输，合并后与原文件逐字节一致。完整署名、致谢及 MIT 许可见 [MS-Basic.txt](licenses/MS-Basic.txt)。
 
 节奏和节拍器采用 MuseScore Studio 4.7.4 随附的 MS Basic.sf3（MuseScore_General）中的 Clap、High Woodblock 和 Low Woodblock。三枚采样解码为 44.1 kHz 单声道 PCM16，采用 [MIT 许可，含完整署名与致谢](licenses/MS-Basic.txt)。
 
