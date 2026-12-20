@@ -4,7 +4,7 @@ Nota Studio 是基于 [NotaKit](https://github.com/NotaProjects/NotaKit) 和 Vue
 
 ## 开发与部署
 
-项目从 [NotaKit Releases](https://github.com/NotaProjects/NotaKit/releases) 安装 Vue、音频、格式转换、本机资源库与 Polyphone 包，无需克隆 NotaKit 或安装 Rust。组件版本见 `package.json` 中的依赖路径。应用版本单独取自 `version` 字段。
+项目从 [NotaKit Releases](https://github.com/NotaProjects/NotaKit/releases) 安装 Vue、音频、格式转换、本机资源库与 Polyphone 包，无需克隆 NotaKit 或安装 Rust。组件版本见 `package.json` 中的依赖路径。本地构建使用 package.json 中的 `version`，正式构建使用发布标签去掉 `v` 后的版本号。
 
 - `pnpm install --frozen-lockfile` 安装依赖。
 - `pnpm dev` 启动开发服务器。
@@ -12,6 +12,14 @@ Nota Studio 是基于 [NotaKit](https://github.com/NotaProjects/NotaKit) 和 Vue
 - `pnpm build` 生成 dist。在独立域名根目录部署完整目录，保留许可文件。确保 sw.js 和 index.html 可以及时更新。
 
 升级组件时，将五个包的下载地址一起更新到同一正式版本，核对 Release 的 SHA256SUMS，运行 `pnpm install` 更新锁文件并执行浏览器测试。
+
+### 正式发布
+
+合并到 `main` 后，在准备发布的提交上创建并推送新的 `v主版本.次版本.修订号` 标签（例如 `v0.1.6`）。[发布工作流](.github/workflows/edgeone.yml) 会检查该提交是否属于远端 `main` 的历史。单独推送分支、创建 PR、更新已有标签或推送预发布标签均不部署。
+
+工作流完成构建和 Chrome 回归后，会检查 EdgeOne 的单文件大小限制，将已测试的站点打成 ZIP 并保存到 Actions 构件中。部署任务复核标签指向，关联已有的 `nota` 项目，并使用同一份 ZIP 更新 [生产站](https://nota.tonyliu.net/)。上线后会比对首页和离线脚本。
+
+GitHub 的 `production` 环境需允许版本标签部署。请在该环境或仓库的 Actions Secrets 中配置 `EDGEONE_API_TOKEN`，使用有权部署 `nota` 项目的 Makers API Token。更换令牌后可重跑失败的部署任务。
 
 ### 安装和离线使用
 

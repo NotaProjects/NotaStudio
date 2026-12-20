@@ -1,0 +1,105 @@
+name: Nota Studio
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.check.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release tag and main history
+        id: check
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v6.1.1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chrome
+      - name: Build and test the tagged version
+        run: |
+          pnpm pkg set version="${GITHUB_REF_NAME#v}"
+          pnpm test:browser --workers=2
+      - name: Package the tested site
+        working-directory: dist
+        run: |
+          test -s index.html
+          test -s sw.js
+          if find . -type f -size +25M -print | grep .; then
+            echo "::error::EdgeOne 单文件上限为 25 MiB"
+            exit 1
+          fi
+          zip -qr "../nota-studio-$GITHUB_REF_NAME.zip" .
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: nota-studio-${{ github.ref_name }}
+          path: nota-studio-${{ github.ref_name }}.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://nota.tonyliu.net/
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: nota-studio-${{ github.ref_name }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          version: 10
+      - run: pnpm add --global edgeone@1.7.10
+      - name: Verify the tag still points to the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$COMMIT"
+      - name: Deploy to the existing Nota Studio project
+        env:
+          EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
+        run: |
+          : "${EDGEONE_API_TOKEN:?请配置 EDGEONE_API_TOKEN}"
+          edgeone makers link --mode link_existing --name nota --skip-env-sync --token "$EDGEONE_API_TOKEN"
+          jq -e '.Name == "nota" and .ProjectId == "makers-4lcdmubksil4"' .edgeone/project.json
+          edgeone makers deploy "./nota-studio-$GITHUB_REF_NAME.zip" --env production \
+            --skip-ai-gateway-sync --token "$EDGEONE_API_TOKEN" --json > "$RUNNER_TEMP/deploy.log"
+          tail -n 1 "$RUNNER_TEMP/deploy.log" | jq -er \
+            'select(.status == "success" and .projectId == "makers-4lcdmubksil4") | .deploymentId'
+      - name: Verify the published application and offline worker
+        run: |
+          for file in index.html sw.js; do
+            unzip -p "nota-studio-$GITHUB_REF_NAME.zip" "$file" > expected
+            for attempt in {1..12}; do
+              if curl -fsSL --max-time 15 "https://nota.tonyliu.net/$file?release=$GITHUB_REF_NAME" -o live && cmp -s expected live; then
+                break
+              fi
+              sleep 10
+            done
+            cmp expected live
+          done
